@@ -6,6 +6,10 @@ loading, and an in-Vue local browser route. Maintained by **XxXJoker13XxX**.
 > For consoles you own or are authorized to modify. This repository contains source
 > code only — **no Sony binaries, PKGs, or DAT images are included.**
 
+<p align="center">
+  <img src="screenshot.png" alt="VueCombo menu running on PlayStation Vue" width="720">
+</p>
+
 ## Download
 
 Get the runtime image and binary payloads from the
