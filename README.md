@@ -6,6 +6,20 @@ loading, and an in-Vue local browser route. Maintained by **XxXJoker13XxX**.
 > For consoles you own or are authorized to modify. This repository contains source
 > code only — **no Sony binaries, PKGs, or DAT images are included.**
 
+## Download
+
+Get the runtime image and binary payloads from the
+[latest release](https://github.com/ejangnurjaman/VueCombo/releases/latest):
+
+| Asset | Contents |
+| --- | --- |
+| `download0.zip` | Full runtime image — extract to get `download0.dat` (256 MB). |
+| `VueCombo-binaries.zip` | `payloads/elfldr.elf`, `payloads/fake-signin.bin`, and the sample video under `vid/`. |
+
+`download0.dat` is 256 MB but mostly padding, so it zips down to roughly 1.2 MB —
+**extract the ZIP before copying to the console.** The source code is on the same
+release page and in this repository.
+
 ## Features
 
 - **Firmware auto-detection** and route selection in `loader.js` (native Lapse or
@@ -35,7 +49,8 @@ release). The route table is implemented in [`loader.js`](loader.js).
    enable FTP.
 2. Deploy the runtime files to the PlayStation Vue app's `download0` storage (the
    runtime is loaded from `file://../download0/` — see [`location.js`](location.js)).
-   If you distribute a packed image, use `download0.dat`.
+   The packed image `download0.dat` is in the
+   [latest release](https://github.com/ejangnurjaman/VueCombo/releases/latest).
 3. Launch PlayStation Vue. The main menu offers **UNLOCK**, **Settings**,
    **Self Check & Repair**, and **Exit**. Use **Self Check & Repair** if any
    runtime file is damaged.
@@ -59,8 +74,8 @@ img/, vid/                UI assets and sample media
 ## Payloads and binaries
 
 `payloads/*.elf`, `payloads/*.bin`, and the sample video under `vid/` are **not**
-tracked in git (see [`.gitignore`](.gitignore)). Download them from a release
-archive.
+tracked in git (see [`.gitignore`](.gitignore)). Download them from the
+[latest release](https://github.com/ejangnurjaman/VueCombo/releases/latest).
 
 ## Credits
 
