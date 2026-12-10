@@ -1,0 +1,334 @@
+// serve.js.aes — application entry point (loaded from location.js via XHR eval).
+//
+// Responsibilities:
+//   * register the shared UI helpers (core/ui.js)
+//   * filesystem helpers + the "Self Check & Repair" (self-heal) implementation
+//   * on-screen log console + websocket bridge
+//   * load config.json, then open the theme main menu
+
+include('core/ui.js');
+
+var WS_PORT = 40404;
+
+// ---------------------------------------------------------------------------
+// Config helpers
+// ---------------------------------------------------------------------------
+function vueMigrateConfigDocument(d){var o=JSON.parse(JSON.stringify(d&&typeof d==='object'?d:{})),c=o.config||{};delete c.autolapse;delete c.autopoop;delete c.jb_behavior;delete c.music;delete c.exploit_source;c.theme='default';c.auto_run=c.auto_run===true;c.auto_close=c.auto_close===true;o.config=c;o.payloads=Array.isArray(o.payloads)?o.payloads:[];return o;}
+
+// ---------------------------------------------------------------------------
+// Filesystem access (relative to file://../download0/)
+// ---------------------------------------------------------------------------
+var fs = {
+    write: function(filename, content, callback) {
+        var xhr = new jsmaf.XMLHttpRequest();
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState === 4 && callback) {
+                callback(xhr.status === 0 || xhr.status === 200 ? null : new Error("failed"));
+            }
+        };
+        xhr.open("POST", "file://../download0/" + filename, true);
+        xhr.send(content);
+    },
+    read: function(filename, callback) {
+        var xhr = new jsmaf.XMLHttpRequest();
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState === 4 && callback) {
+                callback(xhr.status === 0 || xhr.status === 200 ? null : new Error("failed"), xhr.responseText);
+            }
+        };
+        xhr.open("GET", "file://../download0/" + filename, true);
+        xhr.send();
+    },
+    delete: function(filename, callback) {
+        var xhr = new jsmaf.XMLHttpRequest();
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState === 4 && callback) {
+                callback(xhr.status === 0 || xhr.status === 200 ? null : new Error("failed"));
+            }
+        };
+        xhr.open("DELETE", "file://../download0/" + filename, true);
+        xhr.send();
+    }
+};
+
+// ---------------------------------------------------------------------------
+// Jailbreak result screen
+//
+// Shown after an unlock attempt: a tinted background and a success/failure
+// message. Five seconds later this screen auto closes: when "Auto Close" is
+// enabled in Settings it leaves the application, otherwise it returns to the
+// main menu. This is the only place the auto-close behaviour runs.
+//
+// Auto Close uses the same delayed self-termination mechanism as VueOri.
+// ---------------------------------------------------------------------------
+var vueResultShown = false;
+// Per-character advance used to centre a result line; scales with the Style
+// size so the enlarged text stays aligned.
+var VUE_RESULT_CHAR_W = { result: 14, resultSub: 9, title: 8, white: 6 };
+function vueResultLine(str, y, styleName) {
+    var t = new jsmaf.Text();
+    t.text = str;
+    t.x = 960 - str.length * (VUE_RESULT_CHAR_W[styleName] || 6);
+    t.y = y;
+    t.style = styleName || 'white';
+    jsmaf.root.children.push(t);
+}
+function vueShowJbResult(ok) {
+    if (vueResultShown) return;
+    vueResultShown = true;
+    try { jsmaf.root.children.length = 0; } catch (e0) {}
+    try { jsmaf.root.children.push(ok ? bg_success : bg_fail); } catch (e1) {}
+    // The Style registry may have been dropped by the exploit, so re-register
+    // before drawing (otherwise the text falls back to black).
+    try { if (typeof VueUI !== 'undefined' && VueUI.initStyles) VueUI.initStyles(); } catch (eS) {}
+    vueResultLine(ok ? 'Jailbreak successful!' : 'Jailbreak failed!', 410, 'result');
+    vueResultLine(ok ? 'Your console is now jailbroken.' : 'The jailbreak did not complete. Please try again.', 520, 'resultSub');
+
+    // Auto close runs only on this result screen (never on the main menu).
+    var autoClose = (typeof CONFIG !== 'undefined' && CONFIG && CONFIG.auto_close === true);
+    // Result screen delay is configurable via CONFIG.auto_close_delay.
+    var resultDelay = (typeof CONFIG !== 'undefined' && CONFIG && typeof CONFIG.auto_close_delay === 'number')
+        ? CONFIG.auto_close_delay : 3250;
+    log('Jailbreak result: Auto Close ' + (autoClose ? 'enabled' : 'disabled') + ', unlock ' + (ok ? 'succeeded' : 'failed') + '.');
+    function vueReturnToMenu() {
+        vueResultShown = false;
+        try { jsmaf.loader_has_run = false; } catch (e3) {}
+        var theme = (typeof CONFIG !== 'undefined' && CONFIG.theme) ? CONFIG.theme : 'default';
+        try { include('themes/' + theme + '/main.js'); }
+        catch (e4) { include('themes/default/main.js'); }
+    }
+    if (autoClose) {
+        // On success the binloader sets its own close timer (with
+        // restore_jb_handles), so don't start a competing one here.
+        // Only the failure path needs this timer.
+        if (!ok) {
+            log('Auto Close enabled: leaving the application in ' + (resultDelay / 1000) + ' seconds...');
+            var closeTimer = jsmaf.setInterval(function () {
+                jsmaf.clearInterval(closeTimer);
+                log('Auto Close: result timer fired.');
+                jsmaf.onKeyDown = function () {};
+                try {
+                    fn.register(0x14, 'getpid', [], 'bigint');
+                    fn.register(0x25, 'kill', ['bigint', 'bigint'], 'bigint');
+                    var pid = fn.getpid();
+                    var pidNum = pid instanceof BigInt ? pid.lo : pid;
+                    if (typeof restore_jb_handles === 'function') {
+                        try { restore_jb_handles('autoclose-result'); } catch (eR) { log('Auto Close: restore_jb_handles failed: ' + eR.message); }
+                    }
+                    log('Auto Close: sending SIGKILL to PID ' + pidNum);
+                    fn.kill(pid, new BigInt(0, 9));
+                } catch (e5) {
+                    log('ERROR: Auto Close exit failed: ' + (e5 && e5.message ? e5.message : e5));
+                    if (e5 && e5.stack) log(e5.stack);
+                }
+            }, resultDelay);
+        }
+        return;
+    }
+
+    jsmaf.setTimeout(function () {
+        log('Auto close disabled: returning to the main menu...');
+        vueReturnToMenu();
+    }, resultDelay);
+}
+
+// ---------------------------------------------------------------------------
+// Self Check & Repair (self-heal)
+//
+// The canonical copy of every critical file lives inside jsmaf.__selfHealBundle,
+// a JSON blob replicated across img/susec/{c,e,f}.js. img/susec/c.js is itself a
+// critical file but is not stored inside the bundle; its canonical content (the
+// AIO webkitty carrier) is read back from the carrier files instead.
+// ---------------------------------------------------------------------------
+var selfHealCriticalFiles = [
+    'location.js',
+    'serve.js.aes',
+    'core/ui.js',
+    'loader.js',
+    'netctrl_c0w_twins.js',
+    'kernel.js',
+    'userland.js',
+    'lapse.js',
+    'defs.js',
+    'types.js',
+    'binloader.js',
+    'check-jailbroken.js',
+    'languages.js',
+    'themes/default/main.js',
+    'themes/default/config_ui.js',
+    'themes/default/payload_host.js',
+    'includes/kill_vue.js',
+    'img/susec/c.js'
+];
+function selfHealLoadBundle(cb){var b=jsmaf.__selfHealBundle;if(b&&b.version==='v12-carrier-redundant'&&b.files)return cb(null,b);if(typeof jsmaf.selfHealCarrierBundle==='function')return jsmaf.selfHealCarrierBundle(cb);cb(new Error('recovery unavailable'),null);}
+function selfHealCanonical(b,p,cb){var c=b&&b.files?b.files[p]:null;if(typeof c==='string')return cb(c);if(p!=='img/susec/c.js')return cb(null);var m=jsmaf.__selfHealAio;if(typeof m==='string'&&m.indexOf('VUE_WEBKITTY_ROUTES')>=0)return cb(m);var a=['img/susec/e.js','img/susec/f.js','img/susec/c.js'],i=0;function n(){if(i>=a.length)return cb(null);fs.read(a[i++],function(e,s){if(!e&&typeof s==='string'&&s.indexOf('VUE_WEBKITTY_ROUTES')>=0){jsmaf.__selfHealAio=s;cb(s);}else n();});}n();}
+function selfHealEmit(p,e){try{if(typeof log==='function')log('SelfHeal: '+e.message);}catch(x){}if(typeof p==='function')try{p(e);}catch(x){}}
+function selfHealRun(r,p,c){if(typeof c!=='function'){c=p;p=null;}var t=selfHealCriticalFiles.length;selfHealLoadBundle(function(be,b){if(be||!b)return c({checked:0,mismatched:0,repaired:0,failed:1,error:be&&be.message?be.message:'recovery unavailable'});var i=0,ch=0,mm=0,rr=0,ff=0;function n(){if(i>=t)return c({checked:ch,mismatched:mm,repaired:rr,failed:ff});var x=i+1,f=selfHealCriticalFiles[i++];selfHealEmit(p,{phase:'checking',index:x,total:t,file:f,message:'Checking '+x+'/'+t+': '+f});selfHealCanonical(b,f,function(v){if(typeof v!=='string'){ff++;return n();}fs.read(f,function(e,s){ch++;if(!e&&s===v)return n();mm++;selfHealEmit(p,{phase:'mismatch',index:x,total:t,file:f,message:'Mismatch: '+f});if(!r)return n();fs.write(f,v,function(w){if(w){ff++;return n();}fs.read(f,function(q,z){if(!q&&z===v){rr++;selfHealEmit(p,{phase:'verified',index:x,total:t,file:f,message:'Verified: '+f});}else ff++;n();});});});});}n();});}
+jsmaf.selfHealRun = selfHealRun;
+
+try {
+    jsmaf.remotePlay = true;
+    ws = new jsmaf.WebSocketServer();
+    ws.port = WS_PORT;
+
+    // Home screen: solid menu background + logo.
+    VueUI.initStyles();
+    VueUI.clear();
+    VueUI.background('menu');
+    VueUI.logo(jsmaf.screenWidth / 3.5, 220, 800, 500);
+
+    // Jailbreak result backgrounds (solid colour). Pushed later by
+    // loader.js on success and lapse.js on failure.
+    var bg_success = VueUI.solidImage('success');
+    var bg_fail = VueUI.solidImage('fail');
+
+    jsmaf.onKeyDown = function(keyCode) {
+        if (keyCode === 14) {
+            if (!jsmaf.circleIsAdvanceButton) include('loader.js');
+        }
+        else if (keyCode === 13) {
+            if (jsmaf.circleIsAdvanceButton) include('loader.js');
+        }
+        else if (keyCode === 12) {
+            try {
+                var t = (typeof CONFIG !== 'undefined' && CONFIG.theme) ? CONFIG.theme : 'default';
+                include('themes/' + t + '/payload_host.js');
+            } catch (e) {
+                log('Theme payload_host failed, falling back to default: ' + e.message);
+                include('themes/default/payload_host.js');
+            }
+        }
+    };
+
+    // On-screen log console.
+    var maxLines = 38;
+    var logTextLines = [];
+
+    var rainbowColors = [
+        "#FF6B6B",
+        "#FFA94D",
+        "#FFD93D",
+        "#6BCF7F",
+        "#4DABF7",
+        "#9775FA",
+        "#DA77F2"
+    ];
+
+    for (var i = 0; i < maxLines; i++) {
+        var lineText = new jsmaf.Text();
+        lineText.text = "";
+        lineText.background = rainbowColors[i % rainbowColors.length];
+        lineText.x = 20;
+        lineText.y = 120 + (i * 20);
+        jsmaf.root.children.push(lineText);
+        logTextLines.push(lineText);
+    }
+
+    var logBuffer = [];
+    _log = function(msg, screen) {
+        if (screen) {
+            logBuffer.push(msg);
+            if (logBuffer.length > maxLines) logBuffer.shift();
+            for (var i = 0; i < maxLines; i++) {
+                logTextLines[i].text = i < logBuffer.length ? logBuffer[i] : "";
+            }
+        }
+        ws.broadcast(msg);
+    }
+    log = function(msg) {
+        if (msg === 'Restart the PS4 and try again.' || msg === 'Reboot and try again!') msg = 'Fully turn off your PlayStation 4 and power it on before retrying.';
+        _log(`[+] ${msg}`, true)
+    }
+    debug = function(msg) {
+        _log(`[*] ${msg}`, false)
+    }
+    error = function(msg) {
+        _log(`[-] ${msg}`, true)
+    }
+
+    var CONFIG = null;
+    var payloads = [];
+    var mainMenuOpened = false;
+
+    function openMainMenu() {
+        if (mainMenuOpened) return;
+        mainMenuOpened = true;
+        CONFIG = CONFIG || {
+            theme: 'default',
+            auto_run: false,
+            auto_close: false
+        };
+        jsmaf.vueAutoRunPending = CONFIG.auto_run === true;
+
+        var themeName = CONFIG.theme || 'default';
+        try {
+            include('themes/' + themeName + '/main.js');
+        } catch (e) {
+            log('Failed to load theme "' + themeName + '": ' + e.message);
+            include('themes/default/main.js');
+        }
+    }
+
+    var needsConfig = false;
+    fs.read('config.json', function(err, data) {
+        if (err) {
+            log('config.json not found! creating default config');
+            needsConfig = true;
+        } else {
+            try {
+                var configData = vueMigrateConfigDocument(JSON.parse(data));
+                CONFIG = configData.config;
+                payloads = configData.payloads;
+                fs.write('config.json', JSON.stringify(configData, null, 2), function(){});
+                log('Config loaded successfully');
+            } catch (e) {
+                log('ERROR parsing config.json: ' + e.message);
+                needsConfig = true;
+            }
+        }
+        if (needsConfig) {
+            var defaultConfig = {
+                config: {
+                    theme: 'default',
+                    auto_run: false,
+                    auto_close: false
+                },
+                payloads: []
+            };
+            CONFIG = defaultConfig.config;
+            payloads = defaultConfig.payloads;
+            fs.write("config.json", JSON.stringify(defaultConfig, null, 2), function(err) {
+                if (!err) log("config.json created");
+                else log("ERROR creating config.json: " + err.message);
+            });
+        }
+
+        openMainMenu();
+    });
+
+    // Some WebKit/XHR builds can leave an fs.read callback pending.  Do not
+    // keep the application stuck on the home screen in that case.
+    jsmaf.setTimeout(function() {
+        if (!mainMenuOpened) {
+            log('config.json read timed out; opening main menu with defaults');
+            openMainMenu();
+        }
+    }, 2000);
+
+    ws.onmessage = function(c, e) {
+        if (e.data.length === 1 && e.data[0].constructor.name === "String") {
+            try {
+                jsmaf.eval(e.data[0]);
+            } catch (err) {
+                error(err.message);
+                for (var i of err.stack.split('\n')) {
+                    error(i);
+                }
+            }
+        } else {
+            error("Failed to receive valid message !!")
+        }
+    };
+} catch (e) {
+    alert(`${e.message}\n${e.stack}`);
+}

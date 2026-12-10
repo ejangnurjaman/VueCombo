@@ -1,0 +1,13 @@
+# Normalize text files to LF on commit, but never touch binary files.
+* text=auto eol=lf
+
+# Explicitly binary — must not be line-ending converted.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.mp4 binary
+*.ts binary
+*.elf binary
+*.bin binary

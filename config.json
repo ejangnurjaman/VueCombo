@@ -1,0 +1,17 @@
+{
+  "config": {
+    "theme": "default",
+    "auto_run": false,
+    "auto_close": false,
+    "auto_close_delay": 3250,
+    "multi_payload": false,
+    "selected_payload": "",
+    "jb_retries": 3,
+    "main_loop_iterations": 3,
+    "triplefree_iterations": 8,
+    "kqueue_iterations": 5000,
+    "max_rounds_twin": 5,
+    "max_rounds_triplet": 200
+  },
+  "payloads": []
+}
