@@ -22,14 +22,18 @@ release page and in this repository.
 
 ## Features
 
+- **Fully offline** — `location.js` forces `requiresPsn = false` and boots the
+  runtime from `download0.dat`. No internet service and no separate save-file
+  payload are required.
 - **Firmware auto-detection** and route selection in `loader.js` (native Lapse or
   NetCtrl, or the local AIO browser route).
 - **Self Check & Repair (SelfHeal)**: verifies 18 critical runtime files against
   redundant local recovery carriers, repairs mismatches, then reads the files back
   to confirm the repair.
-- **Local payload loading** through `binloader.js` (default `/data/payload.bin`,
-  optional Multi-Payload list from `/data/plx`).
-- **Settings menu**: Auto Run, Auto Close, and Multi-Payload.
+- **Local payload loading** through `binloader.js` (default `/data/payload.bin`).
+- **Settings menu** — **Auto Run** (launch the selected payload on boot),
+  **Auto Close** (close Vue automatically once the payload is loaded), and
+  **Multi-Payload** (choose a payload from `/data/plx`).
 - **Clean exit** back to the app launcher.
 
 ## Firmware support
