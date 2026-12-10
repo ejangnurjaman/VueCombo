@@ -43,17 +43,34 @@ release page and in this repository.
 Firmware **12.03 – 12.49** and **13.01** are not supported (no matching exploit
 release). The route table is implemented in [`loader.js`](loader.js).
 
-## Usage
+## Install `download0.dat` on PS4
 
-1. Jailbreak the console first with a method compatible with your firmware, then
-   enable FTP.
-2. Deploy the runtime files to the PlayStation Vue app's `download0` storage (the
-   runtime is loaded from `file://../download0/` — see [`location.js`](location.js)).
-   The packed image `download0.dat` is in the
-   [latest release](https://github.com/ejangnurjaman/VueCombo/releases/latest).
-3. Launch PlayStation Vue. The main menu offers **UNLOCK**, **Settings**,
-   **Self Check & Repair**, and **Exit**. Use **Self Check & Repair** if any
-   runtime file is damaged.
+1. On a PS4 you own or are authorized to modify, **jailbreak the console first**
+   with [WebKitty](https://github.com/ArabPixel/WebKitty) or another method
+   compatible with your firmware, then enable FTP.
+2. Install the PlayStation Vue base app and its **1.24 patch** for title
+   `CUSA00960`. Follow the
+   [Vue-After-Free setup guide](https://github.com/Vuemony/vue-after-free) for the
+   initial setup. **If Vue and the 1.24 patch are already installed, leave them in
+   place and just replace `download0.dat` in step 4.**
+3. Download `download0.zip` from the
+   [latest release](https://github.com/ejangnurjaman/VueCombo/releases/latest) and
+   extract **`download0.dat`**. Do not copy the ZIP itself to the console.
+4. Connect to the PS4 by FTP. Go to **`/user/download/CUSA00960/`**; create that
+   directory if it does not exist. Back up any existing `download0.dat`, then place
+   the extracted **`download0.dat`** there.
+5. Start PlayStation Vue. VueCombo loads its local files from `download0.dat`. The
+   main menu offers **UNLOCK**, **Settings**, **Self Check & Repair**, and **Exit** —
+   use **Self Check & Repair** if any runtime file is damaged.
+
+The FTP step is for installation only. SelfHeal uses the local recovery carriers in
+`img/susec/` and needs neither an internet connection nor a separate save-file
+payload.
+
+**DAT integrity:** 268,435,456 bytes; SHA-256
+`039a92b022279233f0bb1b80e733b5201ba767e9fcfa1db8680ad6b7f6a74102`. The ZIP contains
+the exact `download0.dat` extracted from the supplied PKG. No PKG or DAT is committed
+to this source repository.
 
 ## Source layout
 
